@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="th" class="h-full bg-slate-50">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SBW Fondue - ระบบแจ้งปัญหาภายในโรงเรียนสระบุรีวิทยาคม</title>
+    <!-- Tailwind CSS สำหรับการออกแบบ UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons สำหรับไอคอนที่สวยงาม -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght=300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Sarabun', sans-serif;
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col antialiased text-slate-800">
+
+    <!-- แถบด้านบน (Header) -->
+    <header class="bg-gradient-to-r from-blue-700 to-indigo-800 text-white shadow-md sticky top-0 z-50">
+        <div class="max-w-md mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-white p-1.5 rounded-full shadow-inner flex items-center justify-center">
+                    <span class="text-blue-700 font-extrabold text-xs tracking-tight px-1 py-0.5 border border-blue-700 rounded">ส.บ.ว.</span>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold leading-none">SBW Fondue</h1>
+                    <p class="text-xs text-blue-200">โรงเรียนสระบุรีวิทยาคม</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center space-x-1.5">
+                <!-- ปุ่มตั้งค่า Google Sheets -->
+                <button onclick="openSettingsModal()" class="p-1.5 bg-blue-600/50 hover:bg-blue-600 rounded-full text-blue-100 transition" title="ตั้งค่าเชื่อมโยงข้อมูล">
+                    <i data-lucide="database" class="w-4 h-4"></i>
+                </button>
+                <!-- ปุ่มเปลี่ยนโหมดผู้ใช้ / แอดมิน -->
+                <button id="adminToggleBtn" onclick="toggleAdminMode()" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-2.5 py-1.5 rounded-full flex items-center space-x-1 transition shadow-sm">
+                    <i data-lucide="shield-alert" class="w-3 h-3 text-yellow-300"></i>
+                    <span id="roleText">โหมดทั่วไป</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- คอนเทนเนอร์หลัก (จำกัดสัดส่วนเท่ากับจอมือถือเพื่อความคล่องตัวในการใช้นอกสถานที่) -->
+    <main class="flex-1 max-w-md w-full mx-auto bg-white shadow-xl flex flex-col overflow-hidden relative">
+        
+        <!-- Status การเชื่อมต่อ Google Sheets -->
+        <div id="sheetsConnectionBanner" class="bg-blue-50 border-b border-blue-100 px-4 py-1.5 flex items-center justify-between text-[10px]">
+            <span class="flex items-center text-blue-700 font-semibold" id="connection-status-text">
+                <span class="w-2 h-2 rounded-full bg-amber-500 mr-1.5 animate-pulse"></span>
+                จำลองการทำงานภายในตัวเครื่อง (ยังไม่ได้ต่อ Google Sheets)
+            </span>
+            <button onclick="openSettingsModal()" class="text-blue-600 hover:underline font-bold shrink-0 ml-2">ตั้งค่าเชื่อมต่อ</button>
+        </div>
+
+        <!-- สัญญาณแจ้งเตือนสำหรับผู้ใช้งานแอดมิน -->
+        <div id="adminBanner" class="hidden bg-yellow-100 border-b border-yellow-200 text-yellow-800 text-xs px-4 py-2 font-semibold flex items-center justify-between">
+            <span class="flex items-center"><i data-lucide="shield" class="w-4 h-4 mr-1"></i> อยู่ในโหมดผู้ดูแลระบบ (ครู/ภารโรง)</span>
+            <button onclick="exitAdminMode()" class="underline text-yellow-900 hover:text-yellow-700">ออกจากระบบ</button>
+        </div>
+
+        <!-- 1. หน้าแรก (Home Dashboard View) -->
+        <div id="view-home" class="view-panel flex-1 overflow-y-auto px-4 py-5 space-y-6">
+            <!-- ยินดีต้อนรับ & สถิติภาพรวม -->
+            <div class="bg-gradient-to-br from-blue-500 to-indigo-600 rounded-2xl p-5 text-white shadow-md relative overflow-hidden">
+                <div class="absolute -right-6 -bottom-6 text-white opacity-10">
+                    <i data-lucide="check-circle" class="w-32 h-32"></i>
+                </div>
+                <h2 class="text-xl font-bold mb-1">สวัสดีครับชาว ส.บ.ว. 🌟</h2>
+                <p class="text-xs text-blue-100 mb-4 font-light">เพราะทุกเสียงมีความหมาย มาร่วมใจกันแจ้งเหตุ/ปัญหาเพื่อยกระดับคุณภาพชีวิต in โรงเรียนสระบุรีวิทยาคมกันเถอะ</p>
+                
+                <div class="grid grid-cols-3 gap-2 bg-white/10 p-3 rounded-xl backdrop-blur-xs text-center">
+                    <div>
+                        <div class="text-xs text-blue-200 font-medium">รอดำเนินการ</div>
+                        <div id="stat-pending" class="text-xl font-bold">0</div>
+                    </div>
+                    <div class="border-x border-white/20">
+                        <div class="text-xs text-blue-200 font-medium">กำลังแก้ไข</div>
+                        <div id="stat-progress" class="text-xl font-bold">0</div>
+                    </div>
+                    <div>
+                        <div class="text-xs text-blue-200 font-medium">แก้ไขเสร็จแล้ว</div>
+                        <div id="stat-completed" class="text-xl font-bold">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ปุ่มด่วนแจ้งเหตุ -->
+            <button onclick="switchView('report')" class="w-full bg-rose-500 hover:bg-rose-600 text-white font-bold py-4 px-6 rounded-2xl shadow-lg hover:shadow-xl transition-all flex items-center justify-center space-x-3 transform active:scale-95">
+                <i data-lucide="plus-circle" class="w-6 h-6 animate-pulse"></i>
+                <span class="text-lg">📢 กดแจ้งปัญหาใหม่ที่นี่!</span>
+            </button>
+
+            <!-- ลิงก์เมนูเข้าห้องปกครองหรือส่วนบริหารพิเศษ (แจ้งเบาะแสลับ) -->
+            <div class="border border-indigo-100 bg-indigo-50/50 rounded-xl p-4 flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-indigo-100 p-2 rounded-lg text-indigo-700">
+                        <i data-lucide="key-round" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-indigo-900 leading-none">ช่องทางแจ้งสวัสดิภาพนักเรียน (ข้อมูลลับ)</h3>
+                        <p class="text-xs text-indigo-600 mt-1">แจ้งปัญหาภัยเงียบ รังแก หรือเรื่องด่วนถึงผู้อำนวยการ</p>
+                    </div>
+                </div>
+                <button onclick="openSecretChannel()" class="text-indigo-600 hover:text-indigo-800"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+            </div>
+
+            <!-- หมวดหมู่ด่วนแนะนำ -->
+            <div>
+                <h3 class="text-sm font-bold text-slate-500 mb-3 uppercase tracking-wider">หมวดหมู่ปัญหายอดนิยม</h3>
+                <div class="grid grid-cols-3 gap-3">
+                    <button onclick="selectCategoryAndReport('ห้องเรียนและอุปกรณ์การเรียน')" class="p-3 bg-white border border-slate-200 hover:border-blue-500 rounded-xl flex flex-col items-center justify-center text-center shadow-xs transition hover:scale-105">
+                        <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 mb-2">
+                            <i data-lucide="monitor" class="w-5 h-5"></i>
+                        </div>
+                        <span class="text-xs font-semibold text-slate-700">แอร์/ไฟ/โต๊ะเรียน</span>
+                    </button>
+                    <button onclick="selectCategoryAndReport('ห้องน้ำและสุขาภิบาล')" class="p-3 bg-white border border-slate-200 hover:border-blue-500 rounded-xl flex flex-col items-center justify-center text-center shadow-xs transition hover:scale-105">
+                        <div class="w-10 h-10 rounded-full bg-teal-100 flex items-center justify-center text-teal-600 mb-2">
+                            <i data-lucide="droplet" class="w-5 h-5"></i>
+                        </div>
+                        <span class="text-xs font-semibold text-slate-700">ห้องน้ำชำรุด/น้ำไม่ไหล</span>
+                    </button>
+                    <button onclick="selectCategoryAndReport('โรงอาหารและความสะอาด')" class="p-3 bg-white border border-slate-200 hover:border-blue-500 rounded-xl flex flex-col items-center justify-center text-center shadow-xs transition hover:scale-105">
+                        <div class="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 mb-2">
+                            <i data-lucide="utensils" class="w-5 h-5"></i>
+                        </div>
+                        <span class="text-xs font-semibold text-slate-700">ตู้น้ำ/ถังขยะโรงอาหาร</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ประวัติแจ้งเหตุล่าสุดของโรงเรียน -->
+            <div>
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="text-sm font-bold text-slate-500 uppercase tracking-wider">รายงานล่าสุดของโรงเรียน</h3>
+                    <button onclick="switchView('status')" class="text-xs font-semibold text-blue-600 hover:underline flex items-center">
+                        ดูทั้งหมด <i data-lucide="chevron-right" class="w-3.5 h-3.5 ml-0.5"></i>
+                    </button>
+                </div>
+                <div id="recentReportsContainer" class="space-y-3">
+                    <!-- ข้อมูลล่าสุดจะถูกสร้างโดย JS เติมไว้ตรงนี้ -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. หน้าแบบฟอร์มแจ้งเหตุ (Report Form View) -->
+        <div id="view-report" class="view-panel hidden flex-1 overflow-y-auto px-4 py-5">
+            <div class="flex items-center space-x-2 mb-4">
+                <button onclick="switchView('home')" class="p-1 hover:bg-slate-100 rounded-full text-slate-600"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
+                <h2 class="text-lg font-bold text-slate-900">เขียนคำร้องแจ้งปัญหาโรงเรียน</h2>
+            </div>
+
+            <form id="issueReportForm" onsubmit="submitNewReport(event)" class="space-y-4 pb-8">
+                <!-- 1. หมวดหมู่ -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">1. หมวดหมู่หลักของปัญหา *</label>
+                    <select id="form-category" required class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                        <option value="">-- กรุณาเลือกหมวดหมู่ปัญหา --</option>
+                        <option value="ห้องเรียนและอุปกรณ์การเรียน">🏫 ห้องเรียนและอุปกรณ์การเรียน (แอร์, โต๊ะ-เก้าอี้, จอโปรเจคเตอร์, ไฟ)</option>
+                        <option value="ห้องน้ำและสุขาภิบาล">🚽 ห้องน้ำและสุขาภิบาล (น้ำไม่ไหล, ท่อตัน, กลอนพัง, ถังขยะล้น)</option>
+                        <option value="โรงอาหารและความสะอาด">🍽️ โรงอาหารและความสะอาด (ตู้น้ำเสีย, สัตว์รบกวน, โต๊ะอาหารเปื้อน)</option>
+                        <option value="พื้นที่ส่วนกลางและสิ่งแวดล้อม">🌳 พื้นที่ส่วนกลาง/สิ่งแวดล้อม (ทางเดินชำรุด, นั่งเล่น, กิ่งไม้บังไฟ)</option>
+                        <option value="เทคโนโลยีและระบบสารสนเทศ">🌐 เทคโนโลยี/สารสนเทศ (WiFi ดับ, ลำโพงเสียงตามสายพัง)</option>
+                        <option value="ความปลอดภัยและสวัสดิภาพ">⚠️ ความปลอดภัยและสวัสดิภาพ (จุดเปลี่ยว, ไฟดับ, สิ่งกีดขวางทางเดิน)</option>
+                        <option value="ปัญหาอื่น ๆ">❓ ปัญหาอื่น ๆ (ปัญหาที่ไม่ตรงกับหมวดหมู่ข้างต้น เช่น พบสัตว์อันตราย มีกลิ่นเหม็นรบกวน)</option>
+                    </select>
+                </div>
+
+                <!-- 2. สถานที่ / อาคารเรียน -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">2. ระบุอาคารเรียน *</label>
+                        <select id="form-building" required class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                            <option value="">-- เลือกอาคาร --</option>
+                            <option value="อาคาร 1">อาคาร 1</option>
+                            <option value="อาคาร 2">อาคาร 2</option>
+                            <option value="อาคาร 3">อาคาร 3</option>
+                            <option value="อาคาร 4">อาคาร 4</option>
+                            <option value="อาคาร 5">อาคาร 5</option>
+                            <option value="อาคาร 6">อาคาร 6</option>
+                            <option value="อาคาร 7">อาคาร 7</option>
+                            <option value="โรงอาหารใหญ่">โรงอาหารใหญ่</option>
+                            <option value="โรงอาหารเล็ก">โรงอาหารเล็ก</option>
+                            <option value="หอสมุด">หอสมุด</option>
+                            <option value="สนามฟุตบอล">สนามฟุตบอล</option>
+                            <option value="โดมกีฬา">โดมกีฬา</option>
+                            <option value="อาคารศิลปะ">อาคารศิลปะ</option>
+                            <option value="อาคารพยาบาล">อาคารพยาบาล</option>
+                            <option value="สวนแห่งน้ำใจ">สวนแห่งน้ำใจ</option>
+                            <option value="เรือนไทย">เรือนไทย</option>
+                            <option value="สวนเกษตร">สวนเกษตร</option>
+                            <option value="อาคารอุตสาหกรรม">อาคารอุตสาหกรรม</option>
+                            <option value="อื่น ๆ">อื่น ๆ</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">รายละเอียดจุดติดตั้ง *</label>
+                        <input id="form-location-detail" type="text" required placeholder="เช่น ชั้น 3 ห้อง 324 หรือ ข้างลิฟต์" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                    </div>
+                </div>
+
+                <!-- 3. อธิบายปัญหาเพิ่มเติม -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">3. รายละเอียดอธิบายความชำรุดเสียหาย *</label>
+                    <textarea id="form-description" required rows="3" placeholder="ตัวอย่าง: แอร์ห้องเรียนพัดลมไม่หมุนและมีน้ำแอร์หยดลงมาใส่โต๊ะเรียน" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"></textarea>
+                </div>
+
+                <!-- 4. แนบรูปถ่ายปัญหา -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">4. แนบรูปภาพถ่ายปัญหาการชำรุด *</label>
+                    <div class="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center hover:bg-slate-50 transition cursor-pointer relative" id="photoDropzone" onclick="triggerFileInput()">
+                        <input type="file" id="form-photo-input" accept="image/*" class="hidden" onchange="previewSelectedImage(event)">
+                        
+                        <div id="image-upload-prompt" class="space-y-1.5">
+                            <i data-lucide="camera" class="w-8 h-8 text-slate-400 mx-auto"></i>
+                            <p class="text-xs font-semibold text-blue-600">กดเพื่ออัปโหลดภาพปัญหา</p>
+                            <p class="text-[10px] text-slate-400">รูปถ่ายชำรุดจริงช่วยให้ภารโรงเตรียมอะไหล่ได้ถูกจุด</p>
+                        </div>
+                        
+                        <div id="image-upload-preview" class="hidden relative inline-block mx-auto">
+                            <img id="previewImg" src="" alt="พรีวิวรูปแจ้งซ่อม" class="max-h-32 rounded-lg border border-slate-200">
+                            <button type="button" onclick="cancelImageSelection(event)" class="absolute -top-2 -right-2 bg-red-500 hover:bg-red-600 text-white rounded-full p-1 shadow-sm"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. ชื่อผู้แจ้ง / ติ๊กส่งแบบนิรนาม -->
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">5. ข้อมูลผู้แจ้ง (ทางเลือก)</label>
+                    <div class="flex items-center space-x-3 mb-2">
+                        <input type="checkbox" id="form-anonymous" onchange="toggleAnonymousInput(this)" class="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500">
+                        <label for="form-anonymous" class="text-xs font-semibold text-slate-600 cursor-pointer">ส่งเรื่องแบบปกปิดตัวตน (ไม่แสดงชื่อในรายงานสาธารณะ)</label>
+                    </div>
+                    <input id="form-reporter" type="text" placeholder="ระบุชื่อจริงหรือระดับชั้นเพื่อติดตามเรื่อง" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                </div>
+
+                <!-- ปุ่มส่งฟอร์ม -->
+                <div class="pt-2 flex space-x-3">
+                    <button type="button" onclick="switchView('home')" class="w-1/3 border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold py-2.5 px-4 rounded-xl text-sm transition">ยกเลิก</button>
+                    <button type="submit" class="w-2/3 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm shadow-md hover:shadow-lg transition flex items-center justify-center space-x-1">
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                        <span>ยืนยันและส่งรายงาน</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- 3. หน้าติดตามสถานะและรวมรายงานทั้งหมด (Track Status View) -->
+        <div id="view-status" class="view-panel hidden flex-1 overflow-y-auto px-4 py-5 flex flex-col">
+            <div class="flex items-center space-x-2 mb-4">
+                <button onclick="switchView('home')" class="p-1 hover:bg-slate-100 rounded-full text-slate-600"><i data-lucide="arrow-left" class="w-5 h-5"></i></button>
+                <h2 class="text-lg font-bold text-slate-900">การติดตามโรงเรียน ส.บ.ว.</h2>
+            </div>
+
+            <!-- กล่องเสิร์ช & ตัวกรองข้อมูล -->
+            <div class="space-y-2.5 mb-4">
+                <div class="relative">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                    <input type="text" id="status-search" oninput="applyFilters()" placeholder="พิมพ์ ค้นหา คำ หรือ หมายเลขอาคาร..." class="w-full pl-9 pr-4 py-2 bg-slate-100 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                </div>
+                
+                <!-- แท็บกรองสถานะ -->
+                <div class="flex space-x-1.5 overflow-x-auto pb-1">
+                    <button onclick="filterStatus('all')" class="status-tab-btn active bg-slate-800 text-white text-xs px-3 py-1.5 rounded-full font-medium shadow-xs shrink-0">ทั้งหมด</button>
+                    <button onclick="filterStatus('รอดำเนินการ')" class="status-tab-btn bg-white border border-slate-200 text-rose-600 text-xs px-3 py-1.5 rounded-full font-medium hover:bg-rose-50 hover:border-rose-200 shrink-0">🔴 รอดำเนินการ</button>
+                    <button onclick="filterStatus('กำลังแก้ไข')" class="status-tab-btn bg-white border border-slate-200 text-amber-600 text-xs px-3 py-1.5 rounded-full font-medium hover:bg-amber-50 hover:border-amber-200 shrink-0">🟡 กำลังแก้ไข</button>
+                    <button onclick="filterStatus('เสร็จสิ้น')" class="status-tab-btn bg-white border border-slate-200 text-emerald-600 text-xs px-3 py-1.5 rounded-full font-medium hover:bg-emerald-50 hover:border-emerald-200 shrink-0">🟢 เสร็จสิ้น</button>
+                </div>
+            </div>
+
+            <!-- ข้อความโหลดข้อมูลเมื่อต่อระบบ Google Sheets -->
+            <div id="loadingStatusText" class="hidden text-center py-6 text-xs text-blue-600 font-semibold animate-pulse">
+                <i data-lucide="refresh-cw" class="w-4 h-4 animate-spin inline-block mr-1"></i> กำลังอัปเดตข้อมูลจาก Google Sheets...
+            </div>
+
+            <!-- รายการปัญหากระดานหลัก -->
+            <div id="allReportsContainer" class="flex-1 space-y-3 pb-8">
+                <!-- ข้อมูลทั้งหมดจะโหลดผ่าน JS ที่ตรงนี้ -->
+            </div>
+        </div>
+
+        <!-- 4. ป๊อปอัปแจ้งผลการส่งงานสำเร็จ (Success Toast / Alert Modal) -->
+        <div id="successModal" class="hidden absolute inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-6 z-50">
+            <div class="bg-white rounded-2xl p-6 w-full max-w-xs text-center shadow-2xl transform transition scale-100">
+                <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i data-lucide="check-circle" class="w-10 h-10"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900 mb-1">ส่งเรื่องสำเร็จแล้ว!</h3>
+                <p class="text-xs text-slate-500 mb-5 leading-relaxed">เรื่องของคุณถูกบันทึกส่งไปยังฝ่ายอาคารสถานที่เรียบร้อยแล้ว หากทำการเชื่อมต่อ Google Sheet ข้อมูลจะปรากฏบนตารางแบบทันทีทันใดครับ!</p>
+                <button onclick="closeSuccessModal()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-xl text-xs shadow-md transition">
+                    ตกลง
+                </button>
+            </div>
+        </div>
+
+        <!-- 5. ป๊อปอัปเข้าสู่ระบบแอดมินสำหรับจำลอง (Admin Password Modal) -->
+        <div id="adminLoginModal" class="hidden absolute inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-6 z-50">
+            <div class="bg-white rounded-2xl p-6 w-full max-w-sm text-center shadow-2xl">
+                <div class="w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="lock" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-sm font-bold text-slate-900 mb-1">ระบบสำหรับโรงเรียน</h3>
+                <p class="text-xs text-slate-500 mb-4">กรุณากรอกรหัสผ่านเพื่อสลับเข้าโหมดอัปเดตงาน</p>
+                
+                <input type="password" id="adminPasswordInput" placeholder="กรอกรหัสผ่าน" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-center focus:outline-none mb-3">
+                <p id="adminLoginError" class="text-[10px] text-red-500 font-semibold hidden mb-3">❌ รหัสผ่านไม่ถูกต้อง</p>
+
+                <div class="flex space-x-2">
+                    <button onclick="closeAdminLoginModal()" class="w-1/2 border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold py-2 rounded-lg text-xs transition">ยกเลิก</button>
+                    <button onclick="submitAdminLogin()" class="w-1/2 bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 rounded-lg text-xs transition">ตกลง</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 6. รายละเอียดปัญหาและการแก้ไข (Detail Info & Action Sheet for Admin) -->
+        <div id="detailActionSheet" class="hidden absolute inset-x-0 bottom-0 top-12 bg-slate-900/60 z-40 flex flex-col justify-end">
+            <div class="bg-white rounded-t-3xl max-h-[90%] flex flex-col overflow-hidden shadow-2xl">
+                <!-- แถบดึงด้านบน -->
+                <div class="flex justify-center py-2 bg-slate-50 border-b border-slate-100">
+                    <div class="w-12 h-1.5 bg-slate-300 rounded-full"></div>
+                </div>
+                
+                <!-- หัวเรื่องรายละเอียด -->
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <span id="detail-id" class="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">SBW-0000</span>
+                        <h3 id="detail-category" class="text-sm font-bold text-slate-800 mt-1">หมวดหมู่ปัญหา</h3>
+                    </div>
+                    <button onclick="closeDetailSheet()" class="p-1 hover:bg-slate-100 rounded-full text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+
+                <!-- เนื้อหารายละเอียด -->
+                <div class="p-5 overflow-y-auto space-y-4 flex-1">
+                    <!-- รูปภาพประกอบการชำรุด -->
+                    <div class="rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
+                        <img id="detail-photo" src="" alt="ภาพความเสียหาย" class="w-full h-40 object-cover">
+                    </div>
+
+                    <!-- ข้อมูลระบุพิกัด & วันที่แจ้ง -->
+                    <div class="bg-slate-50 rounded-xl p-3.5 space-y-2 border border-slate-100 text-xs">
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">📍 สถานที่ตั้ง:</span>
+                            <span id="detail-location" class="font-bold text-slate-800">อาคาร 1 ชั้น 3 ห้อง 324</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">⏰ วันเวลาแจ้ง:</span>
+                            <span id="detail-time" class="font-bold text-slate-800">30 พ.ค. 2026, 19:10 น.</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">🙋‍♂️ ผู้รายงานปัญหา:</span>
+                            <span id="detail-reporter" class="font-bold text-blue-600">นร.สบว. ดีเด่น</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-500">⚡ Status ปัจจุบัน:</span>
+                            <span id="detail-status" class="px-2.5 py-0.5 rounded-full font-bold text-[10px]">รอดำเนินการ</span>
+                        </div>
+                    </div>
+
+                    <!-- รายละเอียดการอธิบายปัญหา -->
+                    <div>
+                        <h4 class="text-xs font-bold text-slate-500 mb-1">คำอธิบายเพิ่มเติมของผู้รายงาน:</h4>
+                        <p id="detail-desc" class="text-xs bg-slate-50 p-3 rounded-lg border border-slate-200 leading-relaxed text-slate-700">อธิบายอาการพังที่ชำรุด</p>
+                    </div>
+
+                    <!-- แผงควบคุมพิเศษเฉพาะ ADMIN -->
+                    <div id="adminActionPanel" class="hidden border-t border-dashed border-slate-200 pt-4 space-y-4">
+                        <h4 class="text-xs font-bold text-amber-700 flex items-center"><i data-lucide="settings" class="w-4 h-4 mr-1"></i> แผงเปลี่ยนงานฉุกเฉิน (เฉพาะครู/ภารโรง)</h4>
+                        
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 mb-1">ปรับเปลี่ยนขั้นตอนสถานะงาน</label>
+                                <select id="admin-status-select" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs focus:outline-none">
+                                    <option value="รอดำเนินการ">🔴 รอดำเนินการ</option>
+                                    <option value="กำลังแก้ไข">🟡 กำลังแก้ไข</option>
+                                    <option value="เสร็จสิ้น">🟢 เสร็จสิ้น</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 mb-1">ผู้ได้รับมอบหมาย</label>
+                                <select id="admin-staff-select" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs focus:outline-none">
+                                    <option value="แอดมินฝ่ายบริหารทั่วไป">แอดมินฝ่ายบริหารทั่วไป</option>
+                                    <option value="แอดมินฝ่ายวิชาการ">แอดมินฝ่ายวิชาการ</option>
+                                    <option value="แอดมินฝ่ายกิจการนักเรียน">แอดมินฝ่ายกิจการนักเรียน</option>
+                                    <option value="แอดมินฝ่ายงบประมาณและบุคลากร">แอดมินฝ่ายงบประมาณและบุคลากร</option>
+                                    <option value="แอดมินระบบ">แอดมินระบบ</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">เขียนบันทึกความคืบหน้าแจ้งนร.</label>
+                            <input type="text" id="admin-note-input" placeholder="เช่น อะไหล่แอร์หมด กำลังจัดซื้อ" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs focus:outline-none">
+                        </div>
+
+                        <!-- ปุ่มแอดมินยืนยันเปลี่ยนงาน -->
+                        <button onclick="saveAdminEdits()" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 rounded-xl text-xs shadow transition flex items-center justify-center space-x-1">
+                            <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                            <span id="saveAdminBtnText">บันทึกความเปลี่ยนแปลง</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 7. ป๊อปอัปแจ้งช่องทางแจ้งสวัสดิภาพนักเรียน (Secret Safe Space Modal) -->
+        <div id="secretChannelModal" class="hidden absolute inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-6 z-50">
+            <div class="bg-white rounded-2xl p-6 w-full max-w-sm text-center shadow-2xl">
+                <!-- แผงหน้าจอที่ 1: ข้อมูลรายละเอียดการแจ้งภัยลับ (Default) -->
+                <div id="secret-info-panel" class="space-y-4">
+                    <div class="w-16 h-16 bg-indigo-100 text-indigo-700 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <i data-lucide="shield-check" class="w-10 h-10"></i>
+                    </div>
+                    <h3 class="text-base font-bold text-indigo-900 mb-1">ช่องทางเซฟโซน ส.บ.ว.</h3>
+                    <p class="text-xs text-slate-500 mb-4 leading-relaxed">สำหรับนักเรียนที่ถูกบูลลี่ รังแกกัน หรือมีปัญหาส่วนตัว เรื่องราวทั้งหมดจะถูกส่งตรงไปที่กล่องข้อความความลับของ **ท่านผู้อำนวยการ** โดยไม่มีใครเห็น</p>
+                    
+                    <div class="text-left bg-indigo-50 border border-indigo-100 rounded-xl p-3.5 space-y-2 mb-4">
+                        <p class="text-[11px] text-indigo-900 font-semibold"><i data-lucide="award" class="w-3.5 h-3.5 inline mr-1 text-indigo-700"></i> สิทธิ์ความปลอดภัยของคุณ:</p>
+                        <ul class="text-[10px] text-indigo-800 list-disc list-inside space-y-1 pl-1">
+                            <li>เรื่องราวถูกคัดแยกด้วยความระมัดระวังและปิดบังระดับสูงสุด</li>
+                            <li>ไม่นำแสดงหรือบันทึกลงกระดานติดตามปัญหาสาธารณะทั่วไป</li>
+                        </ul>
+                    </div>
+
+                    <div class="flex space-x-2">
+                        <button onclick="closeSecretChannel()" class="w-1/3 border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold py-2 rounded-xl text-xs transition">ปิดหน้านี้</button>
+                        <button onclick="openSecretForm()" class="w-2/3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-xl text-xs shadow-md transition flex items-center justify-center space-x-1">
+                            <i data-lucide="heart-handshake" class="w-3.5 h-3.5"></i>
+                            <span>เขียนคุยแบบส่วนตัว</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- แผงหน้าจอที่ 2: ฟอร์มเขียนส่งเรื่องลับ (สลับใช้งานจาก JS) -->
+                <div id="secret-form-panel" class="hidden space-y-4 text-left">
+                    <h3 class="text-sm font-bold text-indigo-950 flex items-center">
+                        <i data-lucide="mail" class="w-4 h-4 mr-1.5 text-indigo-700"></i>
+                        ส่งจดหมายลับถึงท่านผู้อำนวยการ
+                    </h3>
+                    <p class="text-[11px] text-slate-400 leading-relaxed">
+                        พิมพ์ระบายข้อร้องเรียนหรือภัยเงียบเพื่อรับความช่วยเหลือโดยตรง ข้อมูลนี้จะส่งเป็นความลับสูงสุดและไม่เผยแพร่ต่อภายนอก
+                    </p>
+                    
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-600 mb-1">เนื้อหาที่ต้องการแจ้ง *</label>
+                        <textarea id="secret-message-input" rows="4" placeholder="พิมพ์อธิบายปัญหาความไม่ปลอดภัย หรือเบาะแสที่นี่..." class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"></textarea>
+                    </div>
+
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-600 mb-1">เบอร์ติดต่อ/ช่องทางติดต่อกลับ (ถ้าต้องการระบุ)</label>
+                        <input type="text" id="secret-contact-input" placeholder="เช่น Line ID, เบอร์มือถือ หรือ ม.5/2 (ปล่อยว่างได้หากไม่แสดงตัวตน)" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                        <p class="text-[9px] text-slate-400 mt-1">💡 หากต้องการแจ้งแบบไม่ประสงค์ออกนาม น้อง ๆ สามารถปล่อยว่างไว้ได้เลยครับ</p>
+                    </div>
+
+                    <div class="flex space-x-2 pt-1">
+                        <button onclick="backToSecretInfo()" class="w-1/3 border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold py-2 rounded-xl text-xs transition text-center">ย้อนกลับ</button>
+                        <button onclick="submitSecretMessage()" class="w-2/3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-xl text-xs shadow-md transition flex items-center justify-center space-x-1">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                            <span>ส่งข้อความลับ</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 8. ป๊อปอัปตั้งค่าตัวเชื่อมต่อ Google Sheets API (Sheets Settings Modal) -->
+        <div id="sheetsSettingsModal" class="hidden absolute inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-6 z-50">
+            <div class="bg-white rounded-2xl p-6 w-full max-w-sm text-left shadow-2xl">
+                <div class="flex items-center space-x-2 text-indigo-800 mb-3">
+                    <i data-lucide="database" class="w-5 h-5"></i>
+                    <h3 class="text-sm font-bold text-slate-900">เชื่อมโยงฐานข้อมูล Google Sheets</h3>
+                </div>
+                
+                <p class="text-[11px] text-slate-500 mb-3.5 leading-relaxed">
+                    วางลิงก์ **Google Apps Script Web App URL** ที่จัดทำขึ้นตามคู่มือ เพื่อเชื่อมแอปกับ Google Sheets ส่วนตัวของคุณให้ทำหน้าที่เก็บข้อมูลเรียลไทม์
+                </p>
+
+                <div class="space-y-3 mb-4">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Web App API URL</label>
+                        <input type="url" id="settings-sheet-url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+
+                <div class="flex space-x-2">
+                    <button onclick="closeSettingsModal()" class="w-1/2 border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold py-2 rounded-lg text-xs text-center transition">ยกเลิก</button>
+                    <button onclick="saveSheetsSettings()" class="w-1/2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg text-xs text-center transition flex items-center justify-center space-x-1">
+                        <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                        <span>เชื่อมต่อตาราง</span>
+                    </button>
+                </div>
+                
+                <div class="mt-4 pt-3 border-t border-slate-100 text-[10px] text-slate-400">
+                    💡 หากไม่กรอกข้อมูล แอปจะรันบนหน่วยความจำทดลอง (Local Memory) ซึ่งจะไม่ถูกเก็บบันทึกแบบถาวร
+                </div>
+            </div>
+        </div>
+
+        <!-- 9. แถบแจ้งเตือน Toast ยกระดับจาก Browser Alert เพื่อความพรีเมียมและสวยงาม -->
+        <div id="toastNotification" class="hidden fixed bottom-20 left-1/2 transform -translate-x-1/2 z-50 text-white text-xs px-4 py-3 rounded-xl shadow-2xl flex items-center space-x-2 transition-all duration-300 opacity-0 translate-y-2">
+            <span id="toastIcon"></span>
+            <span id="toastMessage">ข้อความแจ้งเตือน</span>
+        </div>
+
+    </main>
+
+    <!-- แท็บเมนูด้านล่างสุด -->
+    <nav class="bg-white border-t border-slate-200 py-2 shadow-inner">
+        <div class="max-w-md mx-auto px-6 flex justify-around items-center">
+            <button onclick="switchView('home')" id="nav-btn-home" class="flex flex-col items-center space-y-0.5 text-blue-600 transition-colors">
+                <i data-lucide="home" class="w-5 h-5"></i>
+                <span class="text-[10px] font-semibold">หน้าหลัก</span>
+            </button>
+            <button onclick="switchView('report')" id="nav-btn-report" class="flex flex-col items-center space-y-0.5 text-slate-400 hover:text-blue-600 transition-colors">
+                <i data-lucide="file-plus" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">แจ้งปัญหา</span>
+            </button>
+            <button onclick="switchView('status')" id="nav-btn-status" class="flex flex-col items-center space-y-0.5 text-slate-400 hover:text-blue-600 transition-colors">
+                <i data-lucide="check-square" class="w-5 h-5"></i>
+                <span class="text-[10px] font-medium">การติดตาม</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- สคริปต์ควบคุมการทำงานเบื้องหลัง -->
+    <script>
+        // ข้อมูลตัวอย่างสำหรับนักเรียนโรงเรียนสระบุรีวิทยาคม
+        const initialIssues = [
+            {
+                id: 'SBW-1004',
+                category: 'ห้องเรียนและอุปกรณ์การเรียน',
+                building: 'อาคาร 4',
+                locationDetail: 'ชั้น 4 ห้อง 442',
+                description: 'พัดลมเพดานฝั่งหน้าต่างหมุนส่ายแรงมากจนมีเสียงดังเอี๊ยดอ๊าดตลอดเวลา เกรงว่าจะหลุดลงมาโดนศีรษะนักเรียนครับ',
+                photo: 'https://images.unsplash.com/photo-1540324155974-75226c3d3392?q=80&w=600&auto=format&fit=crop',
+                reporter: 'สมยศ ม.4/5',
+                anonymous: false,
+                timestamp: '30 พ.ค. 2026, 15:40 น.',
+                status: 'รอดำเนินการ',
+                staffInCharge: '',
+                staffNote: ''
+            },
+            {
+                id: 'SBW-1003',
+                category: 'ห้องน้ำและสุขาภิบาล',
+                building: 'อาคาร 2',
+                locationDetail: 'ห้องน้ำชายชั้น 2 อ่างขวาสุด',
+                description: 'สายฉีดชำระแตกรั่วส่งผลให้น้ำพุ่งนองท่วมพื้นห้องน้ำตลอดช่วงบ่ายครับ',
+                photo: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?q=80&w=600&auto=format&fit=crop',
+                reporter: 'สภานักเรียน ส.บ.ว.',
+                anonymous: false,
+                timestamp: '30 พ.ค. 2026, 11:20 น.',
+                status: 'กำลังแก้ไข',
+                staffInCharge: 'แอดมินฝ่ายบริหารทั่วไป',
+                staffNote: 'ทำการปิดวาล์วน้ำแล้วเพื่อรอติดตั้งสายสแตนเลสตัวใหม่มาเปลี่ยนให้เย็นนี้ครับ'
+            },
+            {
+                id: 'SBW-1002',
+                category: 'โรงอาหารและความสะอาด',
+                building: 'โรงอาหารใหญ่',
+                locationDetail: 'ตู้น้ำดื่มสระบุรีใกล้โดมกีฬา',
+                description: 'ปุ่มกดน้ำตู้สีเทามีไฟดูดอ่อนๆ รบกวนส่งช่างมาตรวจเช็คสายดินเพื่อความปลอดภัยด้วยครับ',
+                photo: 'https://images.unsplash.com/photo-1574621100236-d25b64cfd6af?q=80&w=600&auto=format&fit=crop',
+                reporter: 'ไม่ประสงค์ออกนาม',
+                anonymous: true,
+                timestamp: '29 พ.ค. 2026, 09:15 น.',
+                status: 'เสร็จสิ้น',
+                staffInCharge: 'แอดมินระบบ',
+                staffNote: 'เดินเชื่อมสายดินใหม่และเช็คตัวตัดไฟอย่างดีแล้ว ดื่มน้ำได้อย่างปลอดภัยครับ'
+            }
+        ];
+
+        let issues = [...initialIssues];
+        let currentFilterStatus = 'all';
+        let isAdminLoggedIn = false;
+        let selectedIssueIdForEdit = null;
+        let googleSheetsScriptUrl = localStorage.getItem('sbw_fondue_sheets_url') || '';
+
+        window.onload = function() {
+            lucide.createIcons();
+            applySheetsUrlState();
+            loadReportsData();
+        };
+
+        // แสดงผล Toast แจ้งเตือนสวยงามแทน Alert บล็อกเบราว์เซอร์
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toastNotification');
+            const msgSpan = document.getElementById('toastMessage');
+            const iconSpan = document.getElementById('toastIcon');
+            
+            msgSpan.innerText = message;
+            
+            let iconHtml = '';
+            if (type === 'success') {
+                toast.className = "fixed bottom-20 left-1/2 transform -translate-x-1/2 z-50 bg-emerald-600 text-white text-xs px-4 py-3 rounded-xl shadow-2xl flex items-center space-x-2 transition-all duration-300 opacity-100 translate-y-0";
+                iconHtml = '<i data-lucide="check-circle" class="w-4 h-4"></i>';
+            } else if (type === 'error') {
+                toast.className = "fixed bottom-20 left-1/2 transform -translate-x-1/2 z-50 bg-rose-600 text-white text-xs px-4 py-3 rounded-xl shadow-2xl flex items-center space-x-2 transition-all duration-300 opacity-100 translate-y-0";
+                iconHtml = '<i data-lucide="alert-circle" class="w-4 h-4"></i>';
+            } else {
+                toast.className = "fixed bottom-20 left-1/2 transform -translate-x-1/2 z-50 bg-slate-800 text-white text-xs px-4 py-3 rounded-xl shadow-2xl flex items-center space-x-2 transition-all duration-300 opacity-100 translate-y-0";
+                iconHtml = '<i data-lucide="info" class="w-4 h-4"></i>';
+            }
+            
+            iconSpan.innerHTML = iconHtml;
+            lucide.createIcons();
+            
+            toast.classList.remove('hidden');
+            
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => {
+                    toast.classList.add('hidden');
+                }, 300);
+            }, 3500);
+        }
+
+        // แสดงสถานะการตั้งค่าพาร์ทเนอร์ Google Sheets บนแบนเนอร์ด้านบนด้วยความยืดหยุ่นสูง
+        function applySheetsUrlState(state = 'idle', customMessage = '') {
+            const banner = document.getElementById('sheetsConnectionBanner');
+            const statusText = document.getElementById('connection-status-text');
+            
+            if (state === 'connecting') {
+                banner.className = "bg-amber-50 border-b border-amber-100 px-4 py-1.5 flex items-center justify-between text-[10px]";
+                statusText.innerHTML = `
+                    <span class="w-2 h-2 rounded-full bg-amber-500 mr-1.5 animate-pulse flex shrink-0"></span>
+                    <span class="text-amber-700 font-semibold">กำลังเชื่อมต่อคลาวด์ Google Sheets...</span>
+                `;
+            } else if (state === 'error') {
+                banner.className = "bg-rose-50 border-b border-rose-100 px-4 py-1.5 flex items-center justify-between text-[10px]";
+                statusText.innerHTML = `
+                    <span class="w-2 h-2 rounded-full bg-rose-500 mr-1.5 flex shrink-0"></span>
+                    <span class="text-rose-700 font-bold leading-tight truncate">${customMessage || 'การเชื่อมต่อคลาวด์ล้มเหลว'}</span>
+                `;
+            } else {
+                if (googleSheetsScriptUrl) {
+                    banner.className = "bg-emerald-50 border-b border-emerald-100 px-4 py-1.5 flex items-center justify-between text-[10px]";
+                    statusText.innerHTML = `
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5 animate-ping flex shrink-0"></span>
+                        <span class="text-emerald-700 font-bold">เชื่อมโยงคลาวด์ Google Sheets เรียบร้อยแล้ว</span>
+                    `;
+                } else {
+                    banner.className = "bg-blue-50 border-b border-blue-100 px-4 py-1.5 flex items-center justify-between text-[10px]";
+                    statusText.innerHTML = `
+                        <span class="w-2 h-2 rounded-full bg-amber-500 mr-1.5 flex shrink-0"></span>
+                        <span class="text-blue-700 font-semibold">จำลองการทำงานภายในตัวเครื่อง (ยังไม่ได้ต่อ Google Sheets)</span>
+                    `;
+                }
+            }
+        }
+
+        // ดึงข้อมูลปัญหาจาก Google Sheets อย่างรัดกุมพร้อมระบบดักจับข้อผิดพลาดเครือข่ายและจำกัดเวลา
+        async function loadReportsData() {
+            if (!googleSheetsScriptUrl) {
+                updateStatistics();
+                renderRecentReports();
+                renderAllReports();
+                return;
+            }
+
+            document.getElementById('loadingStatusText').classList.remove('hidden');
+            applySheetsUrlState('connecting');
+
+            try {
+                // จำกัดเวลาการเชื่อมต่อ (Timeout 8 วินาที) เพื่อป้องกันแอปค้างเมื่อ URL ผิดพลาด
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+                const response = await fetch(googleSheetsScriptUrl, { 
+                    signal: controller.signal,
+                    headers: { 'Accept': 'application/json' }
+                });
+                clearTimeout(timeoutId);
+
+                if (response.ok) {
+                    const data = await response.json();
+                    if (Array.isArray(data)) {
+                        if (data.length > 0) {
+                            issues = data.reverse(); // เรียงข้อมูลใหม่ล่าสุดขึ้นก่อน
+                        } else {
+                            issues = [];
+                        }
+                        applySheetsUrlState('idle'); // เชื่อมต่อผ่านสมบูรณ์
+                    } else {
+                        throw new Error("รูปแบบข้อมูลโครงสร้างตารางไม่ถูกต้อง (ไม่ใช่ Array)");
+                    }
+                } else {
+                    throw new Error(`รหัสตอบกลับผิดพลาด: ${response.status}`);
+                }
+            } catch (error) {
+                console.error("เกิดข้อผิดพลาดในการโหลดข้อมูลจาก Google Sheets:", error);
+                
+                // ถอดรหัสปัญหาของความล้มเหลวเพื่อให้แอดมินเข้าใจปัญหาได้ทันที
+                let friendlyMsg = "จำลองการทำงานในเครื่อง (ไม่สามารถดึงข้อมูลจากภายนอกได้ในโหมดพรีวิว)";
+                if (error.name === 'AbortError') {
+                    friendlyMsg = "หมดเวลาเชื่อมต่อ - จะเปลี่ยนมาใช้ฐานข้อมูลจำลองในเครื่องแทน";
+                } else if (error.message.includes('Failed to fetch') || error.name === 'TypeError') {
+                    friendlyMsg = "บล็อก CORS ในโหมดพรีวิว - กรุณาเปิดไฟล์ .html ตรงบนเครื่อง หรือเช็คว่า Apps Script ตั้งค่า 'Anyone' แล้ว";
+                }
+                
+                applySheetsUrlState('error', friendlyMsg);
+
+                // ดึง Mock Data เพื่อให้แอปพลิเคชันยังคงทำงานต่อไปได้ไม่หยุดชะงัก
+                if (issues.length === 0 || JSON.stringify(issues) === JSON.stringify(initialIssues)) {
+                    issues = [...initialIssues];
+                }
+            } finally {
+                document.getElementById('loadingStatusText').classList.add('hidden');
+                updateStatistics();
+                renderRecentReports();
+                renderAllReports();
+            }
+        }
+
+        function switchView(viewName) {
+            document.querySelectorAll('.view-panel').forEach(view => {
+                view.classList.add('hidden');
+            });
+            
+            document.getElementById(`view-${viewName}`).classList.remove('hidden');
+            
+            const navButtons = {
+                'home': 'nav-btn-home',
+                'report': 'nav-btn-report',
+                'status': 'nav-btn-status'
+            };
+            
+            Object.keys(navButtons).forEach(key => {
+                const btn = document.getElementById(navButtons[key]);
+                if (key === viewName) {
+                    btn.classList.add('text-blue-600');
+                    btn.classList.remove('text-slate-400');
+                    btn.querySelector('span').classList.remove('font-medium');
+                    btn.querySelector('span').classList.add('font-semibold');
+                } else {
+                    btn.classList.remove('text-blue-600');
+                    btn.classList.add('text-slate-400');
+                    btn.querySelector('span').classList.add('font-medium');
+                    btn.querySelector('span').classList.remove('font-semibold');
+                }
+            });
+
+            // เมื่อเปิดหน้า "การติดตาม" ให้โหลดดึงข้อมูลใหม่ล่าสุดอย่างระมัดระวัง
+            if (viewName === 'status') {
+                loadReportsData();
+            }
+        }
+
+        // อัปเดตตัวเลขแสดงผลด้านสถิติ (นับเฉพาะปัญหาที่เป็นสาธารณะ ไม่รวมปัญหาลับเฉพาะ ผอ.)
+        function updateStatistics() {
+            // กรองปัญหาที่เป็นความลับออก
+            const publicIssues = issues.filter(i => i.category !== '🔒 ปัญหาความลับเฉพาะ (เซฟโซน ผอ.)');
+            
+            const countPending = publicIssues.filter(i => i.status === 'รอดำเนินการ').length;
+            const countProgress = publicIssues.filter(i => i.status === 'กำลังแก้ไข').length;
+            const countCompleted = publicIssues.filter(i => i.status === 'เสร็จสิ้น').length;
+
+            document.getElementById('stat-pending').innerText = countPending;
+            document.getElementById('stat-progress').innerText = countProgress;
+            document.getElementById('stat-completed').innerText = countCompleted;
+        }
+
+        function selectCategoryAndReport(catName) {
+            document.getElementById('form-category').value = catName;
+            switchView('report');
+        }
+
+        function triggerFileInput() {
+            document.getElementById('form-photo-input').click();
+        }
+
+        function previewSelectedImage(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    document.getElementById('image-upload-prompt').classList.add('hidden');
+                    document.getElementById('image-upload-preview').classList.remove('hidden');
+                    document.getElementById('previewImg').src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function cancelImageSelection(event) {
+            if(event) event.stopPropagation();
+            document.getElementById('form-photo-input').value = "";
+            document.getElementById('image-upload-prompt').classList.remove('hidden');
+            document.getElementById('image-upload-preview').classList.add('hidden');
+            document.getElementById('previewImg').src = "";
+        }
+
+        function toggleAnonymousInput(checkbox) {
+            const reporterInput = document.getElementById('form-reporter');
+            if (checkbox.checked) {
+                reporterInput.value = "ไม่ประสงค์ออกนาม (ปกปิด)";
+                reporterInput.disabled = true;
+                reporterInput.classList.add('bg-slate-200');
+            } else {
+                reporterInput.value = "";
+                reporterInput.disabled = false;
+                reporterInput.classList.remove('bg-slate-200');
+            }
+        }
+
+        function getThaiFormattedNow() {
+            const date = new Date();
+            const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+            const year = date.getFullYear() + 543;
+            const hour = String(date.getHours()).padStart(2, '0');
+            const minute = String(date.getMinutes()).padStart(2, '0');
+            return `${date.getDate()} ${months[date.getMonth()]} ${year}, ${hour}:${minute} น.`;
+        }
+
+        async function submitNewReport(event) {
+            event.preventDefault();
+            
+            const category = document.getElementById('form-category').value;
+            const building = document.getElementById('form-building').value;
+            const locationDetail = document.getElementById('form-location-detail').value;
+            const description = document.getElementById('form-description').value;
+            const anonymous = document.getElementById('form-anonymous').checked;
+            const reporter = anonymous ? "ไม่ประสงค์ออกนาม" : (document.getElementById('form-reporter').value || "นักเรียน ส.บ.ว.");
+            
+            let photoUrl = document.getElementById('previewImg').src;
+            if (!photoUrl || photoUrl === window.location.href || photoUrl.startsWith('data:image/svg+xml') || photoUrl === '') {
+                photoUrl = "https://images.unsplash.com/photo-1592280771190-3e2e4d571952?q=80&w=600&auto=format&fit=crop";
+            }
+
+            const nextIdNum = issues.length > 0 ? Math.max(...issues.map(i => parseInt(i.id.split('-')[1]) || 1000)) + 1 : 1001;
+            const newId = `SBW-${nextIdNum}`;
+
+            const newIssue = {
+                id: newId,
+                category,
+                building,
+                locationDetail,
+                description,
+                photo: photoUrl,
+                reporter,
+                timestamp: getThaiFormattedNow(),
+                status: 'รอดำเนินการ',
+                staffInCharge: '',
+                staffNote: ''
+            };
+
+            issues.unshift(newIssue);
+
+            if (googleSheetsScriptUrl) {
+                try {
+                    await fetch(googleSheetsScriptUrl, {
+                        method: 'POST',
+                        mode: 'no-cors', // บังคับ no-cors เพื่อให้สามารถยิงส่งค่าข้ามเซ็นต์บ็อกซ์พรีวิวได้โดยไม่ล่ม
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify(newIssue)
+                    });
+                } catch (error) {
+                    console.error("ผิดพลาดขณะส่งบันทึกเข้า Google Sheets:", error);
+                    showToast("แจ้งเหตุสำเร็จในเครื่องแล้ว แต่ไม่สามารถอัปเดตลงคลาวด์ได้ชั่วคราว", "error");
+                }
+            }
+
+            updateStatistics();
+            renderRecentReports();
+            renderAllReports();
+
+            document.getElementById('issueReportForm').reset();
+            cancelImageSelection();
+            document.getElementById('form-reporter').disabled = false;
+            document.getElementById('form-reporter').classList.remove('bg-slate-200');
+
+            document.getElementById('successModal').classList.remove('hidden');
+        }
+
+        function closeSuccessModal() {
+            document.getElementById('successModal').classList.add('hidden');
+            switchView('home');
+        }
+
+        // แสดงผลรายการปัญหา 3 เรื่องล่าสุดบนหน้าโฮมเพจหลัก (คัดกรองไม่เอาปัญหาลับเฉพาะ ผอ.)
+        function renderRecentReports() {
+            const container = document.getElementById('recentReportsContainer');
+            container.innerHTML = "";
+            
+            // กรองปัญหาที่เป็นความลับออกจากการแสดงผลสาธารณะ
+            const publicIssues = issues.filter(i => i.category !== '🔒 ปัญหาความลับเฉพาะ (เซฟโซน ผอ.)');
+            const listToRender = publicIssues.slice(0, 3);
+            
+            if (listToRender.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">ไม่มีรายงานแจ้งปัญหาขณะนี้</p>`;
+                return;
+            }
+
+            listToRender.forEach(issue => {
+                const card = createIssueCardHtml(issue);
+                container.appendChild(card);
+            });
+            lucide.createIcons();
+        }
+
+        // แสดงรายการปัญหาทั้งหมดในหน้าจอการติดตาม (คัดกรองไม่เอาปัญหาลับเฉพาะ ผอ.)
+        function renderAllReports() {
+            const container = document.getElementById('allReportsContainer');
+            container.innerHTML = "";
+
+            // กรองปัญหาที่เป็นความลับออกจากการแสดงผลสาธารณะ
+            const publicIssues = issues.filter(i => i.category !== '🔒 ปัญหาความลับเฉพาะ (เซฟโซน ผอ.)');
+
+            if (publicIssues.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">ไม่มีรายงานแจ้งในขณะนี้</p>`;
+                return;
+            }
+
+            publicIssues.forEach(issue => {
+                const card = createIssueCardHtml(issue);
+                container.appendChild(card);
+            });
+            lucide.createIcons();
+        }
+
+        function getBadgeColors(status) {
+            switch(status) {
+                case 'รอดำเนินการ':
+                    return 'bg-red-100 text-red-700 border border-red-200';
+                case 'กำลังแก้ไข':
+                    return 'bg-amber-100 text-amber-700 border border-amber-200';
+                case 'เสร็จสิ้น':
+                    return 'bg-emerald-100 text-emerald-700 border border-emerald-200';
+                default:
+                    return 'bg-slate-100 text-slate-700 border border-slate-200';
+            }
+        }
+
+        function createIssueCardHtml(issue) {
+            const card = document.createElement('div');
+            card.className = "issue-card bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs hover:shadow-md transition duration-200 cursor-pointer flex space-x-3";
+            card.dataset.id = issue.id;
+            card.dataset.status = issue.status;
+            card.dataset.building = issue.building;
+            card.dataset.category = issue.category;
+            card.onclick = () => openDetailSheet(issue.id);
+
+            const badgeColorClass = getBadgeColors(issue.status);
+
+            card.innerHTML = `
+                <div class="w-16 h-16 rounded-xl overflow-hidden bg-slate-100 shrink-0 border border-slate-100 relative">
+                    <img src="${issue.photo}" alt="${issue.building}" class="w-full h-full object-cover">
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="flex justify-between items-start mb-1">
+                        <span class="text-[9px] font-bold text-slate-400 uppercase tracking-tight">${issue.id}</span>
+                        <span class="px-2 py-0.5 rounded-full font-bold text-[9px] ${badgeColorClass}">${issue.status}</span>
+                    </div>
+                    <h4 class="text-xs font-bold text-slate-800 truncate leading-tight mb-1">${issue.category}</h4>
+                    <p class="text-[10px] text-slate-500 flex items-center mb-1">
+                        <i data-lucide="map-pin" class="w-3 h-3 text-rose-500 mr-0.5"></i> ${issue.building} - ${issue.locationDetail}
+                    </p>
+                    <p class="text-[11px] text-slate-600 line-clamp-1 italic">${issue.description}</p>
+                    
+                    <div class="flex justify-between items-center mt-2 pt-1.5 border-t border-slate-50">
+                        <span class="text-[9px] text-slate-400 flex items-center">
+                            <i data-lucide="user" class="w-2.5 h-2.5 mr-0.5"></i> ${issue.reporter}
+                        </span>
+                        <span class="text-[9px] text-slate-400 font-light">${issue.timestamp}</span>
+                    </div>
+                </div>
+            `;
+            return card;
+        }
+
+        function filterStatus(status) {
+            currentFilterStatus = status;
+            
+            document.querySelectorAll('.status-tab-btn').forEach(btn => {
+                btn.classList.remove('active', 'bg-slate-800', 'text-white');
+                btn.classList.add('bg-white', 'border', 'border-slate-200');
+            });
+            
+            const eventTarget = window.event?.currentTarget;
+            if (eventTarget) {
+                eventTarget.classList.remove('bg-white', 'border', 'border-slate-200');
+                eventTarget.classList.add('active', 'bg-slate-800', 'text-white');
+            }
+
+            applyFilters();
+        }
+
+        function applyFilters() {
+            const searchQuery = document.getElementById('status-search').value.toLowerCase();
+            const cards = document.querySelectorAll('#allReportsContainer .issue-card');
+
+            cards.forEach(card => {
+                const cardId = card.dataset.id.toLowerCase();
+                const cardStatus = card.dataset.status;
+                const cardBuilding = card.dataset.building.toLowerCase();
+                const cardCategory = card.dataset.category.toLowerCase();
+
+                const matchesStatus = (currentFilterStatus === 'all') || (cardStatus === currentFilterStatus);
+                const matchesSearch = cardId.includes(searchQuery) || cardBuilding.includes(searchQuery) || cardCategory.includes(searchQuery);
+
+                if (matchesStatus && matchesSearch) {
+                    card.classList.remove('hidden');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+        }
+
+        function openDetailSheet(issueId) {
+            const issue = issues.find(i => i.id === issueId);
+            if (!issue) return;
+
+            selectedIssueIdForEdit = issueId;
+
+            document.getElementById('detail-id').innerText = issue.id;
+            document.getElementById('detail-category').innerText = issue.category;
+            document.getElementById('detail-photo').src = issue.photo;
+            document.getElementById('detail-location').innerHTML = `${issue.building} <span class="text-slate-400">|</span> ${issue.locationDetail}`;
+            document.getElementById('detail-time').innerText = issue.timestamp;
+            document.getElementById('detail-reporter').innerText = issue.reporter;
+            document.getElementById('detail-desc').innerText = issue.description;
+
+            const statusLabel = document.getElementById('detail-status');
+            statusLabel.innerText = issue.status;
+            statusLabel.className = `px-2.5 py-0.5 rounded-full font-bold text-[10px] ${getBadgeColors(issue.status)}`;
+
+            const actionPanel = document.getElementById('adminActionPanel');
+            if (isAdminLoggedIn) {
+                actionPanel.classList.remove('hidden');
+                document.getElementById('admin-status-select').value = issue.status;
+                document.getElementById('admin-staff-select').value = issue.staffInCharge || "แอดมินระบบ";
+                document.getElementById('admin-note-input').value = issue.staffNote || "";
+            } else {
+                actionPanel.classList.add('hidden');
+            }
+
+            document.getElementById('detailActionSheet').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeDetailSheet() {
+            document.getElementById('detailActionSheet').classList.add('hidden');
+            selectedIssueIdForEdit = null;
+        }
+
+        function toggleAdminMode() {
+            if (isAdminLoggedIn) {
+                exitAdminMode();
+            } else {
+                document.getElementById('adminPasswordInput').value = "";
+                document.getElementById('adminLoginError').classList.add('hidden');
+                document.getElementById('adminLoginModal').classList.remove('hidden');
+            }
+        }
+
+        function closeAdminLoginModal() {
+            document.getElementById('adminLoginModal').classList.add('hidden');
+        }
+
+        function submitAdminLogin() {
+            const password = document.getElementById('adminPasswordInput').value;
+            if (password === "sbw18000") {
+                isAdminLoggedIn = true;
+                
+                document.getElementById('adminBanner').classList.remove('hidden');
+                document.getElementById('roleText').innerText = "โหมดโรงเรียน (ผอ./ครู/ช่าง)";
+                document.getElementById('adminToggleBtn').className = "bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-2.5 py-1.5 rounded-full flex items-center space-x-1 transition shadow-sm";
+
+                closeAdminLoginModal();
+                
+                if (selectedIssueIdForEdit) {
+                    openDetailSheet(selectedIssueIdForEdit);
+                }
+            } else {
+                document.getElementById('adminLoginError').classList.remove('hidden');
+            }
+        }
+
+        function exitAdminMode() {
+            isAdminLoggedIn = false;
+            document.getElementById('adminBanner').classList.add('hidden');
+            document.getElementById('roleText').innerText = "โหมดทั่วไป";
+            document.getElementById('adminToggleBtn').className = "bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-2.5 py-1.5 rounded-full flex items-center space-x-1 transition shadow-sm";
+            
+            if (selectedIssueIdForEdit) {
+                openDetailSheet(selectedIssueIdForEdit);
+            }
+        }
+
+        async function saveAdminEdits() {
+            if (!selectedIssueIdForEdit) return;
+
+            const selectedStatus = document.getElementById('admin-status-select').value;
+            const selectedStaff = document.getElementById('admin-staff-select').value;
+            const inputNote = document.getElementById('admin-note-input').value;
+
+            const issueIndex = issues.findIndex(i => i.id === selectedIssueIdForEdit);
+            if (issueIndex === -1) return;
+
+            const updatedIssue = {
+                ...issues[issueIndex],
+                status: selectedStatus,
+                staffInCharge: selectedStaff,
+                staffNote: inputNote
+            };
+
+            issues[issueIndex] = updatedIssue;
+
+            const btn = document.getElementById('saveAdminBtnText');
+            btn.innerText = "กำลังเชื่อมโยงข้อมูล...";
+
+            if (googleSheetsScriptUrl) {
+                try {
+                    await fetch(googleSheetsScriptUrl, {
+                        method: 'POST',
+                        mode: 'no-cors', // ปรับเป็น no-cors ป้องกัน CORS บล็อกสายในพรีวิว
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify(updatedIssue)
+                    });
+                } catch (error) {
+                    console.error("ผิดพลาดขณะส่งอัปเดตไปยัง Google Sheets:", error);
+                    showToast("บันทึกสำเร็จในเครื่อง แต่ไม่สามารถส่งไปอัปเดตบนคลาวด์ได้", "error");
+                }
+            }
+
+            btn.innerText = "บันทึกความเปลี่ยนแปลง";
+            updateStatistics();
+            renderRecentReports();
+            renderAllReports();
+            openDetailSheet(selectedIssueIdForEdit);
+            
+            showToast(`อัปเดตและบันทึกความเปลี่ยนแปลงงาน ${selectedIssueIdForEdit} เรียบร้อยครับ`, 'success');
+            closeDetailSheet();
+        }
+
+        // --- ระบบควบคุมหน้าต่างช่องทางเซฟโซน (Secret Safe Space Flow) ---
+        function openSecretChannel() {
+            // เปิด Modal และตั้งค่าหน้าต่างเริ่มแรกให้อยู่ในโหมดแสดงข้อมูล
+            document.getElementById('secret-info-panel').classList.remove('hidden');
+            document.getElementById('secret-form-panel').classList.add('hidden');
+            
+            // เคลียร์ค่าค้างเก่าในฟอร์มลับ
+            document.getElementById('secret-message-input').value = "";
+            document.getElementById('secret-contact-input').value = "";
+            
+            document.getElementById('secretChannelModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeSecretChannel() {
+            document.getElementById('secretChannelModal').classList.add('hidden');
+        }
+
+        function openSecretForm() {
+            // สลับการแสดงผลมาที่หน้าฟอร์มเขียนจดหมายลับ
+            document.getElementById('secret-info-panel').classList.add('hidden');
+            document.getElementById('secret-form-panel').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function backToSecretInfo() {
+            // สลับกลับมาที่หน้าต่างแสดงข้อตกลงความเป็นส่วนตัว
+            document.getElementById('secret-form-panel').classList.add('hidden');
+            document.getElementById('secret-info-panel').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        async function submitSecretMessage() {
+            const message = document.getElementById('secret-message-input').value.trim();
+            const contact = document.getElementById('secret-contact-input').value.trim() || 'ไม่แสดงตน (เป็นความลับระดับสูงสุด)';
+
+            if (message === "") {
+                showToast("กรุณาพิมพ์ข้อความอธิบายเบาะแสลับก่อนส่งด้วยครับ", "error");
+                return;
+            }
+
+            // จัดทำคลาส Object รหัสลับพิเศษ เพื่อส่งรายงาน
+            const nextIdNum = issues.length > 0 ? Math.max(...issues.map(i => parseInt(i.id.split('-')[1]) || 1000)) + 1 : 1001;
+            const secretId = `SBW-${nextIdNum}`;
+
+            const secretReport = {
+                id: secretId,
+                category: '🔒 ปัญหาความลับเฉพาะ (เซฟโซน ผอ.)',
+                building: 'เรือนไทย (ห้องทำงานผู้อำนวยการ)',
+                locationDetail: 'ส่งตรงถึงเครื่องมือตรวจสอบของผู้อำนวยการโรงเรียน',
+                description: `[ข้อความลับส่งถึง ผอ.]: ${message}`,
+                photo: 'https://images.unsplash.com/photo-1557200134-90327ee9fafa?q=80&w=600&auto=format&fit=crop', // รูปภาพประกอบเป็นรูปกล่องจดหมาย/ซองความลับ
+                reporter: contact,
+                timestamp: getThaiFormattedNow(),
+                status: 'รอดำเนินการ',
+                staffInCharge: 'ผู้อำนวยการโรงเรียน',
+                staffNote: 'ได้รับจดหมายร้องเรียนลับเรียบร้อยแล้ว ท่านผู้อำนวยการกำลังเร่งติดตามดำเนินการสืบสวนภายในอย่างปิดลับที่สุดเพื่อความปลอดภัยสูงสุดของนักเรียน ส.บ.ว.'
+            };
+
+            // อัปเดตเข้ารายการ
+            issues.unshift(secretReport);
+
+            // ส่งไปยัง Google Sheets หากมีการเชื่อมโยงตารางข้อมูลไว้จริง
+            if (googleSheetsScriptUrl) {
+                try {
+                    await fetch(googleSheetsScriptUrl, {
+                        method: 'POST',
+                        mode: 'no-cors', // บังคับเป็น no-cors
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify(secretReport)
+                    });
+                } catch (error) {
+                    console.error("เกิดข้อผิดพลาดในการส่งข้อมูลลับเข้า Google Sheets:", error);
+                }
+            }
+
+            // ล้างหน้าต่างทั้งหมด
+            closeSecretChannel();
+            showToast("ส่งเบาะแสลับถึงท่านผู้อำนวยการเรียบร้อยแล้ว ข้อมูลทั้งหมดจะถูกเก็บเป็นความลับสูงสุด!", "success");
+
+            // อัปเดตรีโหลด UI ใหม่ทั้งหมด
+            updateStatistics();
+            renderRecentReports();
+            renderAllReports();
+        }
+
+        // --- ระบบควบคุม Google Sheets Modal ---
+        function openSettingsModal() {
+            document.getElementById('settings-sheet-url').value = googleSheetsScriptUrl;
+            document.getElementById('sheetsSettingsModal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('sheetsSettingsModal').classList.add('hidden');
+        }
+
+        function saveSheetsSettings() {
+            const urlInput = document.getElementById('settings-sheet-url').value.trim();
+            
+            if (urlInput === "") {
+                googleSheetsScriptUrl = "";
+                localStorage.removeItem('sbw_fondue_sheets_url');
+                showToast("ระบบได้คืนค่ากลับสู่โหมดจำลองหน่วยความจำเครื่องเรียบร้อยครับ", "info");
+            } else if (urlInput.startsWith("https://script.google.com/")) {
+                googleSheetsScriptUrl = urlInput;
+                localStorage.setItem('sbw_fondue_sheets_url', urlInput);
+                showToast("เชื่อมโยง API Google Sheet สำเร็จแล้ว! ระบบจะเปลี่ยนมารับส่งข้อมูลกับคลาวด์", "success");
+            } else {
+                showToast("กรุณาป้อนลิงก์ API Web App ให้ถูกต้อง (ต้องขึ้นต้นด้วย https://script.google.com/)", "error");
+                return;
+            }
+            
+            closeSettingsModal();
+            applySheetsUrlState();
+            loadReportsData();
+        }
+    </script>
+</body>
+</html>
